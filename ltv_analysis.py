@@ -272,10 +272,10 @@ def create_grouped_bar_chart_with_error_bars(segment_summary, chinese_font, font
         tick_font = None
         annotation_font = None
     
-    fig, axes = plt.subplots(2, 2, figsize=(14, 10))
+    fig, axes = plt.subplots(2, 2, figsize=(18, 12))
     fig.suptitle('RFM加权得分用户分群分析', 
                  fontproperties=title_font if title_font else None,
-                 fontsize=16, fontweight='bold', y=0.98)
+                 fontsize=22, fontweight='bold', y=0.97)
     
     segments = ['低价值', '中价值', '高价值'] if font_name else ['Low', 'Medium', 'High']
     segment_indices = np.arange(3)
@@ -290,31 +290,32 @@ def create_grouped_bar_chart_with_error_bars(segment_summary, chinese_font, font
     width = 0.25
     bars1 = ax1.bar(segment_indices - width, user_percentages, width, 
                     label='人数占比' if font_name else 'User %', 
-                    color=colors[0], alpha=0.9, edgecolor='white', linewidth=1)
+                    color=colors[0], alpha=0.9, edgecolor='white', linewidth=2)
     bars2 = ax1.bar(segment_indices, revenue_percentages, width, 
                     label='收入贡献' if font_name else 'Revenue %', 
-                    color=colors[1], alpha=0.9, edgecolor='white', linewidth=1)
+                    color=colors[1], alpha=0.9, edgecolor='white', linewidth=2)
     bars3 = ax1.bar(segment_indices + width, profit_percentages, width, 
                     label='利润贡献' if font_name else 'Profit %', 
-                    color=colors[2], alpha=0.9, edgecolor='white', linewidth=1)
+                    color=colors[2], alpha=0.9, edgecolor='white', linewidth=2)
     
-    ax1.set_ylabel('占比 (%)', fontproperties=label_font if label_font else None, fontsize=11)
-    ax1.set_title('各群体占比对比', fontproperties=title_font if title_font else None, fontsize=12, fontweight='semibold')
+    ax1.set_ylabel('占比 (%)', fontproperties=label_font if label_font else None, fontsize=16)
+    ax1.set_title('各群体占比对比', fontproperties=title_font if title_font else None, fontsize=18, fontweight='semibold', pad=15)
     ax1.set_xticks(segment_indices)
-    ax1.set_xticklabels(segments, fontproperties=tick_font if tick_font else None, fontsize=10)
-    ax1.legend(prop=label_font if label_font else {'size': 9}, loc='upper left')
-    ax1.set_ylim(0, max(max(user_percentages), max(revenue_percentages), max(profit_percentages)) * 1.2)
+    ax1.set_xticklabels(segments, fontproperties=tick_font if tick_font else None, fontsize=14)
+    ax1.tick_params(axis='y', labelsize=12)
+    ax1.legend(prop=label_font if label_font else {'size': 14}, loc='upper left')
+    ax1.set_ylim(0, max(max(user_percentages), max(revenue_percentages), max(profit_percentages)) * 1.25)
     
     for bars in [bars1, bars2, bars3]:
         for bar in bars:
             height = bar.get_height()
             ax1.annotate(f'{height:.1f}%',
                         xy=(bar.get_x() + bar.get_width() / 2, height),
-                        xytext=(0, 3),
+                        xytext=(0, 5),
                         textcoords="offset points",
                         ha='center', va='bottom',
                         fontproperties=tick_font if tick_font else None,
-                        fontsize=8, fontweight='semibold', color=bar.get_facecolor())
+                        fontsize=12, fontweight='semibold', color=bar.get_facecolor())
     
     ax2 = axes[0, 1]
     avg_revenues = segment_summary['avg_total_revenue'].tolist()
@@ -324,76 +325,79 @@ def create_grouped_bar_chart_with_error_bars(segment_summary, chinese_font, font
     
     width = 0.35
     bars4 = ax2.bar(segment_indices - width/2, avg_revenues, width, 
-                    yerr=std_revenues, capsize=5,
+                    yerr=std_revenues, capsize=12, error_kw={'elinewidth': 3, 'capthick': 2},
                     label='平均收入' if font_name else 'Avg Revenue', 
-                    color=CORPORATE_COLORS['primary'], alpha=0.85, edgecolor='white', linewidth=1)
+                    color=CORPORATE_COLORS['primary'], alpha=0.85, edgecolor='white', linewidth=2)
     bars5 = ax2.bar(segment_indices + width/2, avg_profits, width, 
-                    yerr=std_profits, capsize=5,
+                    yerr=std_profits, capsize=12, error_kw={'elinewidth': 3, 'capthick': 2},
                     label='平均利润' if font_name else 'Avg Profit', 
-                    color=CORPORATE_COLORS['accent'], alpha=0.85, edgecolor='white', linewidth=1)
+                    color=CORPORATE_COLORS['accent'], alpha=0.85, edgecolor='white', linewidth=2)
     
-    ax2.set_ylabel('金额 (¥)', fontproperties=label_font if label_font else None, fontsize=11)
-    ax2.set_title('平均收入与利润（带误差棒）', fontproperties=title_font if title_font else None, fontsize=12, fontweight='semibold')
+    ax2.set_ylabel('金额 (¥)', fontproperties=label_font if label_font else None, fontsize=16)
+    ax2.set_title('平均收入与利润（带误差棒）', fontproperties=title_font if title_font else None, fontsize=18, fontweight='semibold', pad=15)
     ax2.set_xticks(segment_indices)
-    ax2.set_xticklabels(segments, fontproperties=tick_font if tick_font else None, fontsize=10)
-    ax2.legend(prop=label_font if label_font else {'size': 9}, loc='upper left')
+    ax2.set_xticklabels(segments, fontproperties=tick_font if tick_font else None, fontsize=14)
+    ax2.tick_params(axis='y', labelsize=12)
+    ax2.legend(prop=label_font if label_font else {'size': 14}, loc='upper left')
     
     for bars in [bars4, bars5]:
         for bar in bars:
             height = bar.get_height()
             ax2.annotate(f'¥{height:,.0f}',
                         xy=(bar.get_x() + bar.get_width() / 2, height),
-                        xytext=(0, 3),
+                        xytext=(0, 5),
                         textcoords="offset points",
                         ha='center', va='bottom',
                         fontproperties=tick_font if tick_font else None,
-                        fontsize=8, fontweight='semibold')
+                        fontsize=12, fontweight='semibold')
     
     ax3 = axes[1, 0]
     avg_frequencies = segment_summary['avg_purchase_frequency'].tolist()
     std_frequencies = segment_summary['std_purchase_frequency'].tolist()
     
     bars6 = ax3.bar(segment_indices, avg_frequencies, width=0.6,
-                    yerr=std_frequencies, capsize=5,
-                    color=CORPORATE_COLORS['success'], alpha=0.85, edgecolor='white', linewidth=1)
+                    yerr=std_frequencies, capsize=12, error_kw={'elinewidth': 3, 'capthick': 2},
+                    color=CORPORATE_COLORS['success'], alpha=0.85, edgecolor='white', linewidth=2)
     
-    ax3.set_ylabel('购买频次' if font_name else 'Purchase Frequency', fontproperties=label_font if label_font else None, fontsize=11)
-    ax3.set_title('平均购买频次（带误差棒）', fontproperties=title_font if title_font else None, fontsize=12, fontweight='semibold')
+    ax3.set_ylabel('购买频次' if font_name else 'Purchase Frequency', fontproperties=label_font if label_font else None, fontsize=16)
+    ax3.set_title('平均购买频次（带误差棒）', fontproperties=title_font if title_font else None, fontsize=18, fontweight='semibold', pad=15)
     ax3.set_xticks(segment_indices)
-    ax3.set_xticklabels(segments, fontproperties=tick_font if tick_font else None, fontsize=10)
+    ax3.set_xticklabels(segments, fontproperties=tick_font if tick_font else None, fontsize=14)
+    ax3.tick_params(axis='y', labelsize=12)
     
     for bar in bars6:
         height = bar.get_height()
         ax3.annotate(f'{height:.1f}次',
                     xy=(bar.get_x() + bar.get_width() / 2, height),
-                    xytext=(0, 3),
+                    xytext=(0, 5),
                     textcoords="offset points",
                     ha='center', va='bottom',
                     fontproperties=tick_font if tick_font else None,
-                    fontsize=8, fontweight='semibold')
+                    fontsize=12, fontweight='semibold')
     
     ax4 = axes[1, 1]
     avg_recency = segment_summary['avg_recency_days'].tolist()
     std_recency = segment_summary['std_recency_days'].tolist()
     
     bars7 = ax4.bar(segment_indices, avg_recency, width=0.6,
-                    yerr=std_recency, capsize=5,
-                    color=CORPORATE_COLORS['warning'], alpha=0.85, edgecolor='white', linewidth=1)
+                    yerr=std_recency, capsize=12, error_kw={'elinewidth': 3, 'capthick': 2},
+                    color=CORPORATE_COLORS['warning'], alpha=0.85, edgecolor='white', linewidth=2)
     
-    ax4.set_ylabel('天数' if font_name else 'Days', fontproperties=label_font if label_font else None, fontsize=11)
-    ax4.set_title('平均最近购买天数（带误差棒）', fontproperties=title_font if title_font else None, fontsize=12, fontweight='semibold')
+    ax4.set_ylabel('天数' if font_name else 'Days', fontproperties=label_font if label_font else None, fontsize=16)
+    ax4.set_title('平均最近购买天数（带误差棒）', fontproperties=title_font if title_font else None, fontsize=18, fontweight='semibold', pad=15)
     ax4.set_xticks(segment_indices)
-    ax4.set_xticklabels(segments, fontproperties=tick_font if tick_font else None, fontsize=10)
+    ax4.set_xticklabels(segments, fontproperties=tick_font if tick_font else None, fontsize=14)
+    ax4.tick_params(axis='y', labelsize=12)
     
     for bar in bars7:
         height = bar.get_height()
         ax4.annotate(f'{height:.0f}天',
                     xy=(bar.get_x() + bar.get_width() / 2, height),
-                    xytext=(0, 3),
+                    xytext=(0, 5),
                     textcoords="offset points",
                     ha='center', va='bottom',
                     fontproperties=tick_font if tick_font else None,
-                    fontsize=8, fontweight='semibold')
+                    fontsize=12, fontweight='semibold')
     
     high_segment = segment_summary[segment_summary['ltv_segment'] == 'high']
     if len(high_segment) > 0:
@@ -404,13 +408,13 @@ def create_grouped_bar_chart_with_error_bars(segment_summary, chinese_font, font
         annotation_text = f"前{user_pct:.0f}%高价值用户\n贡献{revenue_pct:.0f}%收入\n和{profit_pct:.0f}%利润" if font_name else \
                          f"Top {user_pct:.0f}% High Value Users\nContribute {revenue_pct:.0f}% Revenue\nand {profit_pct:.0f}% Profit"
         
-        fig.text(0.72, 0.02, annotation_text,
+        fig.text(0.72, 0.015, annotation_text,
                 fontproperties=annotation_font if annotation_font else None,
-                fontsize=11, fontweight='bold', color=CORPORATE_COLORS['danger'],
-                bbox=dict(boxstyle='round,pad=0.5', facecolor='#FFF5F5', alpha=0.95, edgecolor=CORPORATE_COLORS['danger'], linewidth=1.5),
+                fontsize=16, fontweight='bold', color=CORPORATE_COLORS['danger'],
+                bbox=dict(boxstyle='round,pad=0.6', facecolor='#FFF5F5', alpha=0.95, edgecolor=CORPORATE_COLORS['danger'], linewidth=2),
                 ha='center', va='bottom')
     
-    plt.tight_layout(rect=[0, 0.06, 1, 0.95])
+    plt.subplots_adjust(left=0.08, right=0.95, top=0.92, bottom=0.08, wspace=0.25, hspace=0.3)
     plt.savefig(output_path, dpi=150, bbox_inches='tight', 
                 facecolor='white', edgecolor='none')
     plt.close()
@@ -437,7 +441,7 @@ def create_smoothed_pareto_chart(pareto_data, chinese_font, font_name, output_pa
         tick_font = None
         annotation_font = None
     
-    fig, ax = plt.subplots(figsize=(12, 8))
+    fig, ax = plt.subplots(figsize=(16, 9))
     
     sample_step = max(1, len(pareto_data) // 200)
     x = pareto_data['cumulative_users_pct'].iloc[::sample_step].values
@@ -448,19 +452,19 @@ def create_smoothed_pareto_chart(pareto_data, chinese_font, font_name, output_pa
     y_profit_smoothed = moving_average(y_profit, window=3)
     
     line1, = ax.plot(x, y_revenue_smoothed, color=CORPORATE_COLORS['primary'], 
-                     linewidth=3, linestyle='-', alpha=0.9,
+                     linewidth=6, linestyle='-', alpha=0.95,
                      label='累计收入占比' if font_name else 'Cumulative Revenue %')
     line2, = ax.plot(x, y_profit_smoothed, color=CORPORATE_COLORS['accent'], 
-                     linewidth=3, linestyle='-', alpha=0.9,
+                     linewidth=6, linestyle='-', alpha=0.95,
                      label='累计利润占比' if font_name else 'Cumulative Profit %')
     
     ax.axhline(y=80, color=CORPORATE_COLORS['warning'], linestyle='--', 
-               linewidth=1.5, alpha=0.7, label='80% 参考线' if font_name else '80% Reference')
+               linewidth=3, alpha=0.8, label='80% 参考线' if font_name else '80% Reference')
     
     ax.axvline(x=20, color=CORPORATE_COLORS['danger'], linestyle=':', 
-               linewidth=2, alpha=0.8)
+               linewidth=3, alpha=0.9)
     ax.axvline(x=50, color=CORPORATE_COLORS['secondary'], linestyle=':', 
-               linewidth=1.5, alpha=0.7)
+               linewidth=2.5, alpha=0.7)
     
     idx_20 = np.argmin(np.abs(x - 20))
     revenue_at_20 = y_revenue_smoothed[idx_20]
@@ -468,29 +472,29 @@ def create_smoothed_pareto_chart(pareto_data, chinese_font, font_name, output_pa
     
     ax.annotate(f'{revenue_at_20:.0f}%',
                 xy=(20, revenue_at_20),
-                xytext=(25, revenue_at_20 + 5),
+                xytext=(28, revenue_at_20 + 6),
                 arrowprops=dict(arrowstyle='->', color=CORPORATE_COLORS['primary'], 
-                                lw=2, connectionstyle="arc3,rad=0.2"),
+                                lw=4, connectionstyle="arc3,rad=0.2"),
                 fontproperties=annotation_font if annotation_font else None,
-                fontsize=10, fontweight='bold', color=CORPORATE_COLORS['primary'])
+                fontsize=16, fontweight='bold', color=CORPORATE_COLORS['primary'])
     
     ax.annotate(f'{profit_at_20:.0f}%',
                 xy=(20, profit_at_20),
-                xytext=(25, profit_at_20 - 8),
+                xytext=(28, profit_at_20 - 10),
                 arrowprops=dict(arrowstyle='->', color=CORPORATE_COLORS['accent'], 
-                                lw=2, connectionstyle="arc3,rad=-0.2"),
+                                lw=4, connectionstyle="arc3,rad=-0.2"),
                 fontproperties=annotation_font if annotation_font else None,
-                fontsize=10, fontweight='bold', color=CORPORATE_COLORS['accent'])
+                fontsize=16, fontweight='bold', color=CORPORATE_COLORS['accent'])
     
     ax.fill_between(x, y_revenue_smoothed, alpha=0.15, color=CORPORATE_COLORS['primary'])
     ax.fill_between(x, y_profit_smoothed, alpha=0.1, color=CORPORATE_COLORS['accent'])
     
-    ax.set_xlabel('累计用户占比 (%)', fontproperties=label_font if label_font else None, fontsize=12)
-    ax.set_ylabel('累计收入/利润占比 (%)', fontproperties=label_font if label_font else None, fontsize=12)
+    ax.set_xlabel('累计用户占比 (%)', fontproperties=label_font if label_font else None, fontsize=18)
+    ax.set_ylabel('累计收入/利润占比 (%)', fontproperties=label_font if label_font else None, fontsize=18)
     
     title_text = 'RFM加权得分帕累托分析 (80/20法则)' if font_name else 'RFM Weighted Score Pareto Analysis (80/20 Rule)'
     ax.set_title(title_text, fontproperties=title_font if title_font else None, 
-                 fontsize=14, fontweight='bold', pad=20)
+                 fontsize=22, fontweight='bold', pad=25)
     
     ax.set_xlim(0, 100)
     ax.set_ylim(0, 105)
@@ -498,11 +502,14 @@ def create_smoothed_pareto_chart(pareto_data, chinese_font, font_name, output_pa
     ax.set_xticks(np.arange(0, 101, 10))
     ax.set_yticks(np.arange(0, 101, 10))
     
-    ax.grid(True, alpha=0.3, linestyle='--')
+    ax.set_xticklabels(ax.get_xticks().astype(int), fontproperties=tick_font if tick_font else None, fontsize=14)
+    ax.set_yticklabels(ax.get_yticks().astype(int), fontproperties=tick_font if tick_font else None, fontsize=14)
+    
+    ax.grid(True, alpha=0.4, linestyle='--', linewidth=1.5)
     ax.set_axisbelow(True)
     
     ax.legend(handles=[line1, line2], 
-              prop=label_font if label_font else {'size': 10}, loc='lower right')
+              prop=label_font if label_font else {'size': 16}, loc='lower right')
     
     annotation_text = f"前20%用户（按RFM加权得分）\n贡献{revenue_at_20:.0f}%收入和{profit_at_20:.0f}%利润" if font_name else \
                      f"Top 20% Users (by RFM Weighted Score)\nContribute {revenue_at_20:.0f}% Revenue and {profit_at_20:.0f}% Profit"
@@ -510,8 +517,8 @@ def create_smoothed_pareto_chart(pareto_data, chinese_font, font_name, output_pa
     ax.text(0.98, 0.02, annotation_text,
             transform=ax.transAxes,
             fontproperties=annotation_font if annotation_font else None,
-            fontsize=11, fontweight='bold', color='white',
-            bbox=dict(boxstyle='round,pad=0.5', facecolor=CORPORATE_COLORS['dark'], alpha=0.9, edgecolor='none'),
+            fontsize=16, fontweight='bold', color='white',
+            bbox=dict(boxstyle='round,pad=0.8', facecolor=CORPORATE_COLORS['dark'], alpha=0.95, edgecolor='none'),
             ha='right', va='bottom')
     
     plt.tight_layout()
