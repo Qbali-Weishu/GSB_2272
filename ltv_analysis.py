@@ -11,43 +11,97 @@ R_WEIGHT = 0.5
 F_WEIGHT = 0.25
 M_WEIGHT = 0.25
 
-HIGH_VALUE_PERCENT = 0.20
-MEDIUM_VALUE_PERCENT = 0.30
-LOW_VALUE_PERCENT = 0.50
+SEGMENT_LOW_THRESHOLD_QUANTILE = 0.33
+SEGMENT_HIGH_THRESHOLD_QUANTILE = 0.66
 
-def find_chinese_font():
+CORPORATE_COLORS = {
+    'primary': '#0066CC',
+    'secondary': '#4DB8FF',
+    'accent': '#FF6B35',
+    'success': '#28A745',
+    'warning': '#FFC107',
+    'danger': '#DC3545',
+    'dark': '#343A40',
+    'light': '#F8F9FA'
+}
+
+VIOLET_PALETTE = [
+    '#440154',
+    '#21918C',
+    '#FDE725'
+]
+
+def clean_old_charts():
+    old_charts = [
+        'ltv_segmentation_chart.png',
+        'segment_comparison_chart.png',
+        'pareto_chart.png'
+    ]
+    
+    for chart in old_charts:
+        if os.path.exists(chart):
+            try:
+                os.remove(chart)
+                print(f"  已删除旧图表: {chart}")
+            except:
+                print(f"  警告: 无法删除旧图表 {chart}")
+
+def find_renderable_chinese_font():
     system = platform.system()
+    
     font_paths = []
     
     if system == 'Darwin':
         font_paths = [
-            '/System/Library/Fonts/PingFang.ttc',
-            '/System/Library/Fonts/STHeiti Light.ttc',
-            '/System/Library/Fonts/Hiragino Sans GB.ttc',
-            '/Library/Fonts/SimHei.ttf',
-            '/Library/Fonts/Arial Unicode.ttf'
+            ('/System/Library/Fonts/PingFang.ttc', 'PingFang'),
+            ('/System/Library/Fonts/STHeiti Light.ttc', 'STHeiti'),
+            ('/System/Library/Fonts/Hiragino Sans GB.ttc', 'Hiragino'),
+            ('/Library/Fonts/Arial Unicode.ttf', 'Arial Unicode'),
+            ('/Library/Fonts/SimHei.ttf', 'SimHei'),
+            ('/Library/Fonts/Microsoft/SimHei.ttf', 'SimHei')
         ]
     elif system == 'Windows':
         font_paths = [
-            'C:/Windows/Fonts/simhei.ttf',
-            'C:/Windows/Fonts/msyh.ttc',
-            'C:/Windows/Fonts/simsun.ttc'
+            ('C:/Windows/Fonts/simhei.ttf', 'SimHei'),
+            ('C:/Windows/Fonts/msyh.ttc', 'Microsoft YaHei'),
+            ('C:/Windows/Fonts/simsun.ttc', 'SimSun'),
+            ('C:/Windows/Fonts/msyhbd.ttc', 'Microsoft YaHei Bold')
         ]
     else:
         font_paths = [
-            '/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf',
-            '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc'
+            ('/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf', 'Droid'),
+            ('/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc', 'Noto'),
+            ('/usr/share/fonts/truetype/wqy/wqy-microhei.ttc', 'WenQuanYi')
         ]
     
-    for font_path in font_paths:
+    for font_path, font_name in font_paths:
         if os.path.exists(font_path):
             try:
                 font = FontProperties(fname=font_path)
-                return font
-            except:
+                print(f"  找到字体: {font_name} ({font_path})")
+                return font, font_name
+            except Exception as e:
+                print(f"  字体 {font_name} 存在但无法加载: {e}")
                 continue
     
-    return None
+    print(f"  警告: 未找到可用的中文字体，将使用默认sans-serif字体")
+    return None, None
+
+def set_plot_style():
+    plt.rcParams['figure.dpi'] = 150
+    plt.rcParams['figure.facecolor'] = 'white'
+    plt.rcParams['axes.facecolor'] = 'white'
+    plt.rcParams['axes.spines.top'] = False
+    plt.rcParams['axes.spines.right'] = False
+    plt.rcParams['axes.linewidth'] = 0.8
+    plt.rcParams['grid.alpha'] = 0.3
+    plt.rcParams['grid.linestyle'] = '--'
+    plt.rcParams['font.size'] = 10
+    plt.rcParams['axes.titlesize'] = 14
+    plt.rcParams['axes.labelsize'] = 11
+    plt.rcParams['xtick.labelsize'] = 9
+    plt.rcParams['ytick.labelsize'] = 9
+    plt.rcParams['legend.fontsize'] = 9
 
 def load_data(file_path='orders_data.csv'):
     df = pd.read_csv(file_path, encoding='utf-8')
@@ -124,44 +178,38 @@ def calculate_weighted_rfm_scores(user_metrics):
     
     return user_metrics, r_quantiles, f_quantiles, m_quantiles
 
-def segment_users_by_revenue_contribution(user_metrics):
-    user_sorted = user_metrics.sort_values('total_revenue', ascending=False).copy()
+def segment_users_by_weighted_rfm(user_metrics):
+    weighted_quantiles = user_metrics['rfm_weighted_score'].quantile(
+        [SEGMENT_LOW_THRESHOLD_QUANTILE, SEGMENT_HIGH_THRESHOLD_QUANTILE]
+    )
     
-    total_users = len(user_sorted)
+    low_threshold = weighted_quantiles[SEGMENT_LOW_THRESHOLD_QUANTILE]
+    high_threshold = weighted_quantiles[SEGMENT_HIGH_THRESHOLD_QUANTILE]
     
-    high_cutoff = int(total_users * HIGH_VALUE_PERCENT)
-    medium_cutoff = high_cutoff + int(total_users * MEDIUM_VALUE_PERCENT)
+    def assign_segment(row):
+        if row['rfm_weighted_score'] >= high_threshold:
+            return 'high'
+        elif row['rfm_weighted_score'] >= low_threshold:
+            return 'medium'
+        else:
+            return 'low'
     
-    user_sorted['ltv_segment'] = 'low'
-    user_sorted.loc[user_sorted.index[0:high_cutoff], 'ltv_segment'] = 'high'
-    user_sorted.loc[user_sorted.index[high_cutoff:medium_cutoff], 'ltv_segment'] = 'medium'
+    user_metrics['ltv_segment'] = user_metrics.apply(assign_segment, axis=1)
     
-    user_metrics = user_sorted.sort_index()
-    
-    return user_metrics
-
-def calculate_pareto_data(user_metrics):
-    user_sorted = user_metrics.sort_values('total_revenue', ascending=False).copy()
-    
-    user_sorted['cumulative_users'] = range(1, len(user_sorted) + 1)
-    user_sorted['cumulative_users_pct'] = user_sorted['cumulative_users'] / len(user_sorted) * 100
-    
-    user_sorted['cumulative_revenue'] = user_sorted['total_revenue'].cumsum()
-    user_sorted['cumulative_revenue_pct'] = user_sorted['cumulative_revenue'] / user_sorted['total_revenue'].sum() * 100
-    
-    user_sorted['cumulative_profit'] = user_sorted['profit'].cumsum()
-    user_sorted['cumulative_profit_pct'] = user_sorted['cumulative_profit'] / user_sorted['profit'].sum() * 100
-    
-    return user_sorted
+    return user_metrics, low_threshold, high_threshold
 
 def calculate_segment_summary(user_metrics):
     segment_summary = user_metrics.groupby('ltv_segment').agg(
         user_count=('user_id', 'count'),
         avg_recency_days=('recency_days', 'mean'),
+        std_recency_days=('recency_days', 'std'),
         avg_purchase_frequency=('purchase_frequency', 'mean'),
+        std_purchase_frequency=('purchase_frequency', 'std'),
         avg_total_revenue=('total_revenue', 'mean'),
+        std_total_revenue=('total_revenue', 'std'),
         total_revenue=('total_revenue', 'sum'),
         avg_profit=('profit', 'mean'),
+        std_profit=('profit', 'std'),
         total_profit=('profit', 'sum'),
         avg_r_score=('r_score', 'mean'),
         avg_f_score=('f_score', 'mean'),
@@ -186,6 +234,294 @@ def calculate_segment_summary(user_metrics):
     
     return segment_summary
 
+def calculate_pareto_data(user_metrics):
+    user_sorted = user_metrics.sort_values('rfm_weighted_score', ascending=False).copy()
+    
+    user_sorted['cumulative_users'] = range(1, len(user_sorted) + 1)
+    user_sorted['cumulative_users_pct'] = user_sorted['cumulative_users'] / len(user_sorted) * 100
+    
+    user_sorted['cumulative_revenue'] = user_sorted['total_revenue'].cumsum()
+    user_sorted['cumulative_revenue_pct'] = user_sorted['cumulative_revenue'] / user_sorted['total_revenue'].sum() * 100
+    
+    user_sorted['cumulative_profit'] = user_sorted['profit'].cumsum()
+    user_sorted['cumulative_profit_pct'] = user_sorted['cumulative_profit'] / user_sorted['profit'].sum() * 100
+    
+    return user_sorted
+
+def moving_average(data, window=5):
+    weights = np.repeat(1.0, window) / window
+    smoothed = np.convolve(data, weights, 'same')
+    return smoothed
+
+def create_grouped_bar_chart_with_error_bars(segment_summary, chinese_font, font_name, output_path='segment_analysis_chart.png'):
+    set_plot_style()
+    
+    if chinese_font:
+        plt.rcParams['font.family'] = font_name if font_name else 'sans-serif'
+        plt.rcParams['font.sans-serif'] = [font_name] if font_name else []
+        plt.rcParams['axes.unicode_minus'] = False
+        title_font = chinese_font
+        label_font = chinese_font
+        tick_font = chinese_font
+        annotation_font = chinese_font
+    else:
+        plt.rcParams['font.family'] = 'sans-serif'
+        plt.rcParams['axes.unicode_minus'] = False
+        title_font = None
+        label_font = None
+        tick_font = None
+        annotation_font = None
+    
+    fig, axes = plt.subplots(2, 2, figsize=(14, 10))
+    fig.suptitle('RFM加权得分用户分群分析', 
+                 fontproperties=title_font if title_font else None,
+                 fontsize=16, fontweight='bold', y=0.98)
+    
+    segments = ['低价值', '中价值', '高价值'] if font_name else ['Low', 'Medium', 'High']
+    segment_indices = np.arange(3)
+    
+    colors = VIOLET_PALETTE
+    
+    ax1 = axes[0, 0]
+    user_percentages = segment_summary['user_percentage'].tolist()
+    revenue_percentages = segment_summary['revenue_percentage'].tolist()
+    profit_percentages = segment_summary['profit_percentage'].tolist()
+    
+    width = 0.25
+    bars1 = ax1.bar(segment_indices - width, user_percentages, width, 
+                    label='人数占比' if font_name else 'User %', 
+                    color=colors[0], alpha=0.9, edgecolor='white', linewidth=1)
+    bars2 = ax1.bar(segment_indices, revenue_percentages, width, 
+                    label='收入贡献' if font_name else 'Revenue %', 
+                    color=colors[1], alpha=0.9, edgecolor='white', linewidth=1)
+    bars3 = ax1.bar(segment_indices + width, profit_percentages, width, 
+                    label='利润贡献' if font_name else 'Profit %', 
+                    color=colors[2], alpha=0.9, edgecolor='white', linewidth=1)
+    
+    ax1.set_ylabel('占比 (%)', fontproperties=label_font if label_font else None, fontsize=11)
+    ax1.set_title('各群体占比对比', fontproperties=title_font if title_font else None, fontsize=12, fontweight='semibold')
+    ax1.set_xticks(segment_indices)
+    ax1.set_xticklabels(segments, fontproperties=tick_font if tick_font else None, fontsize=10)
+    ax1.legend(prop=label_font if label_font else {'size': 9}, loc='upper left')
+    ax1.set_ylim(0, max(max(user_percentages), max(revenue_percentages), max(profit_percentages)) * 1.2)
+    
+    for bars in [bars1, bars2, bars3]:
+        for bar in bars:
+            height = bar.get_height()
+            ax1.annotate(f'{height:.1f}%',
+                        xy=(bar.get_x() + bar.get_width() / 2, height),
+                        xytext=(0, 3),
+                        textcoords="offset points",
+                        ha='center', va='bottom',
+                        fontproperties=tick_font if tick_font else None,
+                        fontsize=8, fontweight='semibold', color=bar.get_facecolor())
+    
+    ax2 = axes[0, 1]
+    avg_revenues = segment_summary['avg_total_revenue'].tolist()
+    std_revenues = segment_summary['std_total_revenue'].tolist()
+    avg_profits = segment_summary['avg_profit'].tolist()
+    std_profits = segment_summary['std_profit'].tolist()
+    
+    width = 0.35
+    bars4 = ax2.bar(segment_indices - width/2, avg_revenues, width, 
+                    yerr=std_revenues, capsize=5,
+                    label='平均收入' if font_name else 'Avg Revenue', 
+                    color=CORPORATE_COLORS['primary'], alpha=0.85, edgecolor='white', linewidth=1)
+    bars5 = ax2.bar(segment_indices + width/2, avg_profits, width, 
+                    yerr=std_profits, capsize=5,
+                    label='平均利润' if font_name else 'Avg Profit', 
+                    color=CORPORATE_COLORS['accent'], alpha=0.85, edgecolor='white', linewidth=1)
+    
+    ax2.set_ylabel('金额 (¥)', fontproperties=label_font if label_font else None, fontsize=11)
+    ax2.set_title('平均收入与利润（带误差棒）', fontproperties=title_font if title_font else None, fontsize=12, fontweight='semibold')
+    ax2.set_xticks(segment_indices)
+    ax2.set_xticklabels(segments, fontproperties=tick_font if tick_font else None, fontsize=10)
+    ax2.legend(prop=label_font if label_font else {'size': 9}, loc='upper left')
+    
+    for bars in [bars4, bars5]:
+        for bar in bars:
+            height = bar.get_height()
+            ax2.annotate(f'¥{height:,.0f}',
+                        xy=(bar.get_x() + bar.get_width() / 2, height),
+                        xytext=(0, 3),
+                        textcoords="offset points",
+                        ha='center', va='bottom',
+                        fontproperties=tick_font if tick_font else None,
+                        fontsize=8, fontweight='semibold')
+    
+    ax3 = axes[1, 0]
+    avg_frequencies = segment_summary['avg_purchase_frequency'].tolist()
+    std_frequencies = segment_summary['std_purchase_frequency'].tolist()
+    
+    bars6 = ax3.bar(segment_indices, avg_frequencies, width=0.6,
+                    yerr=std_frequencies, capsize=5,
+                    color=CORPORATE_COLORS['success'], alpha=0.85, edgecolor='white', linewidth=1)
+    
+    ax3.set_ylabel('购买频次' if font_name else 'Purchase Frequency', fontproperties=label_font if label_font else None, fontsize=11)
+    ax3.set_title('平均购买频次（带误差棒）', fontproperties=title_font if title_font else None, fontsize=12, fontweight='semibold')
+    ax3.set_xticks(segment_indices)
+    ax3.set_xticklabels(segments, fontproperties=tick_font if tick_font else None, fontsize=10)
+    
+    for bar in bars6:
+        height = bar.get_height()
+        ax3.annotate(f'{height:.1f}次',
+                    xy=(bar.get_x() + bar.get_width() / 2, height),
+                    xytext=(0, 3),
+                    textcoords="offset points",
+                    ha='center', va='bottom',
+                    fontproperties=tick_font if tick_font else None,
+                    fontsize=8, fontweight='semibold')
+    
+    ax4 = axes[1, 1]
+    avg_recency = segment_summary['avg_recency_days'].tolist()
+    std_recency = segment_summary['std_recency_days'].tolist()
+    
+    bars7 = ax4.bar(segment_indices, avg_recency, width=0.6,
+                    yerr=std_recency, capsize=5,
+                    color=CORPORATE_COLORS['warning'], alpha=0.85, edgecolor='white', linewidth=1)
+    
+    ax4.set_ylabel('天数' if font_name else 'Days', fontproperties=label_font if label_font else None, fontsize=11)
+    ax4.set_title('平均最近购买天数（带误差棒）', fontproperties=title_font if title_font else None, fontsize=12, fontweight='semibold')
+    ax4.set_xticks(segment_indices)
+    ax4.set_xticklabels(segments, fontproperties=tick_font if tick_font else None, fontsize=10)
+    
+    for bar in bars7:
+        height = bar.get_height()
+        ax4.annotate(f'{height:.0f}天',
+                    xy=(bar.get_x() + bar.get_width() / 2, height),
+                    xytext=(0, 3),
+                    textcoords="offset points",
+                    ha='center', va='bottom',
+                    fontproperties=tick_font if tick_font else None,
+                    fontsize=8, fontweight='semibold')
+    
+    high_segment = segment_summary[segment_summary['ltv_segment'] == 'high']
+    if len(high_segment) > 0:
+        user_pct = high_segment['user_percentage'].iloc[0]
+        revenue_pct = high_segment['revenue_percentage'].iloc[0]
+        profit_pct = high_segment['profit_percentage'].iloc[0]
+        
+        annotation_text = f"前{user_pct:.0f}%高价值用户\n贡献{revenue_pct:.0f}%收入\n和{profit_pct:.0f}%利润" if font_name else \
+                         f"Top {user_pct:.0f}% High Value Users\nContribute {revenue_pct:.0f}% Revenue\nand {profit_pct:.0f}% Profit"
+        
+        fig.text(0.72, 0.02, annotation_text,
+                fontproperties=annotation_font if annotation_font else None,
+                fontsize=11, fontweight='bold', color=CORPORATE_COLORS['danger'],
+                bbox=dict(boxstyle='round,pad=0.5', facecolor='#FFF5F5', alpha=0.95, edgecolor=CORPORATE_COLORS['danger'], linewidth=1.5),
+                ha='center', va='bottom')
+    
+    plt.tight_layout(rect=[0, 0.06, 1, 0.95])
+    plt.savefig(output_path, dpi=150, bbox_inches='tight', 
+                facecolor='white', edgecolor='none')
+    plt.close()
+    
+    print(f"  分组柱状图已保存到: {output_path}")
+    return output_path
+
+def create_smoothed_pareto_chart(pareto_data, chinese_font, font_name, output_path='rfm_pareto_chart.png'):
+    set_plot_style()
+    
+    if chinese_font:
+        plt.rcParams['font.family'] = font_name if font_name else 'sans-serif'
+        plt.rcParams['font.sans-serif'] = [font_name] if font_name else []
+        plt.rcParams['axes.unicode_minus'] = False
+        title_font = chinese_font
+        label_font = chinese_font
+        tick_font = chinese_font
+        annotation_font = chinese_font
+    else:
+        plt.rcParams['font.family'] = 'sans-serif'
+        plt.rcParams['axes.unicode_minus'] = False
+        title_font = None
+        label_font = None
+        tick_font = None
+        annotation_font = None
+    
+    fig, ax = plt.subplots(figsize=(12, 8))
+    
+    sample_step = max(1, len(pareto_data) // 200)
+    x = pareto_data['cumulative_users_pct'].iloc[::sample_step].values
+    y_revenue = pareto_data['cumulative_revenue_pct'].iloc[::sample_step].values
+    y_profit = pareto_data['cumulative_profit_pct'].iloc[::sample_step].values
+    
+    y_revenue_smoothed = moving_average(y_revenue, window=3)
+    y_profit_smoothed = moving_average(y_profit, window=3)
+    
+    line1, = ax.plot(x, y_revenue_smoothed, color=CORPORATE_COLORS['primary'], 
+                     linewidth=3, linestyle='-', alpha=0.9,
+                     label='累计收入占比' if font_name else 'Cumulative Revenue %')
+    line2, = ax.plot(x, y_profit_smoothed, color=CORPORATE_COLORS['accent'], 
+                     linewidth=3, linestyle='-', alpha=0.9,
+                     label='累计利润占比' if font_name else 'Cumulative Profit %')
+    
+    ax.axhline(y=80, color=CORPORATE_COLORS['warning'], linestyle='--', 
+               linewidth=1.5, alpha=0.7, label='80% 参考线' if font_name else '80% Reference')
+    
+    ax.axvline(x=20, color=CORPORATE_COLORS['danger'], linestyle=':', 
+               linewidth=2, alpha=0.8)
+    ax.axvline(x=50, color=CORPORATE_COLORS['secondary'], linestyle=':', 
+               linewidth=1.5, alpha=0.7)
+    
+    idx_20 = np.argmin(np.abs(x - 20))
+    revenue_at_20 = y_revenue_smoothed[idx_20]
+    profit_at_20 = y_profit_smoothed[idx_20]
+    
+    ax.annotate(f'{revenue_at_20:.0f}%',
+                xy=(20, revenue_at_20),
+                xytext=(25, revenue_at_20 + 5),
+                arrowprops=dict(arrowstyle='->', color=CORPORATE_COLORS['primary'], 
+                                lw=2, connectionstyle="arc3,rad=0.2"),
+                fontproperties=annotation_font if annotation_font else None,
+                fontsize=10, fontweight='bold', color=CORPORATE_COLORS['primary'])
+    
+    ax.annotate(f'{profit_at_20:.0f}%',
+                xy=(20, profit_at_20),
+                xytext=(25, profit_at_20 - 8),
+                arrowprops=dict(arrowstyle='->', color=CORPORATE_COLORS['accent'], 
+                                lw=2, connectionstyle="arc3,rad=-0.2"),
+                fontproperties=annotation_font if annotation_font else None,
+                fontsize=10, fontweight='bold', color=CORPORATE_COLORS['accent'])
+    
+    ax.fill_between(x, y_revenue_smoothed, alpha=0.15, color=CORPORATE_COLORS['primary'])
+    ax.fill_between(x, y_profit_smoothed, alpha=0.1, color=CORPORATE_COLORS['accent'])
+    
+    ax.set_xlabel('累计用户占比 (%)', fontproperties=label_font if label_font else None, fontsize=12)
+    ax.set_ylabel('累计收入/利润占比 (%)', fontproperties=label_font if label_font else None, fontsize=12)
+    
+    title_text = 'RFM加权得分帕累托分析 (80/20法则)' if font_name else 'RFM Weighted Score Pareto Analysis (80/20 Rule)'
+    ax.set_title(title_text, fontproperties=title_font if title_font else None, 
+                 fontsize=14, fontweight='bold', pad=20)
+    
+    ax.set_xlim(0, 100)
+    ax.set_ylim(0, 105)
+    
+    ax.set_xticks(np.arange(0, 101, 10))
+    ax.set_yticks(np.arange(0, 101, 10))
+    
+    ax.grid(True, alpha=0.3, linestyle='--')
+    ax.set_axisbelow(True)
+    
+    ax.legend(handles=[line1, line2], 
+              prop=label_font if label_font else {'size': 10}, loc='lower right')
+    
+    annotation_text = f"前20%用户（按RFM加权得分）\n贡献{revenue_at_20:.0f}%收入和{profit_at_20:.0f}%利润" if font_name else \
+                     f"Top 20% Users (by RFM Weighted Score)\nContribute {revenue_at_20:.0f}% Revenue and {profit_at_20:.0f}% Profit"
+    
+    ax.text(0.98, 0.02, annotation_text,
+            transform=ax.transAxes,
+            fontproperties=annotation_font if annotation_font else None,
+            fontsize=11, fontweight='bold', color='white',
+            bbox=dict(boxstyle='round,pad=0.5', facecolor=CORPORATE_COLORS['dark'], alpha=0.9, edgecolor='none'),
+            ha='right', va='bottom')
+    
+    plt.tight_layout()
+    plt.savefig(output_path, dpi=150, bbox_inches='tight', 
+                facecolor='white', edgecolor='none')
+    plt.close()
+    
+    print(f"  帕累托分析图已保存到: {output_path}")
+    return output_path, revenue_at_20, profit_at_20
+
 def generate_dynamic_profiles(user_metrics, segment_summary):
     overall_avg_recency = user_metrics['recency_days'].mean()
     overall_avg_frequency = user_metrics['purchase_frequency'].mean()
@@ -194,6 +530,7 @@ def generate_dynamic_profiles(user_metrics, segment_summary):
     overall_avg_r = user_metrics['r_score'].mean()
     overall_avg_f = user_metrics['f_score'].mean()
     overall_avg_m = user_metrics['m_score'].mean()
+    overall_avg_weighted = user_metrics['rfm_weighted_score'].mean()
     
     profiles = {}
     
@@ -205,31 +542,36 @@ def generate_dynamic_profiles(user_metrics, segment_summary):
         avg_frequency = segment_stats['avg_purchase_frequency']
         avg_revenue = segment_stats['avg_total_revenue']
         avg_profit = segment_stats['avg_profit']
+        avg_weighted = segment_stats['avg_rfm_weighted_score']
         avg_r = segment_stats['avg_r_score']
         avg_f = segment_stats['avg_f_score']
         avg_m = segment_stats['avg_m_score']
         
-        recency_compare = "比整体用户更近" if avg_recency < overall_avg_recency else "比整体用户更远"
-        frequency_compare = "高于" if avg_frequency > overall_avg_frequency else "低于"
-        revenue_compare = "高于" if avg_revenue > overall_avg_revenue else "低于"
+        recency_compare = "优于整体" if avg_recency < overall_avg_recency else "差于整体"
+        frequency_compare = "优于" if avg_frequency > overall_avg_frequency else "差于"
+        revenue_compare = "优于" if avg_revenue > overall_avg_revenue else "差于"
+        weighted_compare = "高于" if avg_weighted > overall_avg_weighted else "低于"
         
         characteristics = []
-        characteristics.append(f"最近购买平均 {avg_recency:.0f} 天前，{recency_compare}（整体平均 {overall_avg_recency:.0f} 天）")
-        characteristics.append(f"平均购买频次 {avg_frequency:.1f} 次，{frequency_compare} 整体水平（整体平均 {overall_avg_frequency:.1f} 次）")
-        characteristics.append(f"平均消费金额 ¥{avg_revenue:,.0f}，{revenue_compare} 整体水平（整体平均 ¥{overall_avg_revenue:,.0f}）")
-        characteristics.append(f"平均利润 ¥{avg_profit:,.0f}（整体平均 ¥{overall_avg_profit:,.0f}）")
-        characteristics.append(f"RFM加权得分: {segment_stats['avg_rfm_weighted_score']:.2f} (R权重={R_WEIGHT}, F权重={F_WEIGHT}, M权重={M_WEIGHT})")
-        characteristics.append(f"RFM得分分布: 最近度(R) {avg_r:.1f}分, 频次(F) {avg_f:.1f}分, 金额(M) {avg_m:.1f}分")
+        characteristics.append(f"RFM加权得分: {avg_weighted:.2f} ({weighted_compare}整体平均 {overall_avg_weighted:.2f})")
+        characteristics.append(f"最近购买: {avg_recency:.0f}天 ({recency_compare}，整体 {overall_avg_recency:.0f}天)")
+        characteristics.append(f"购买频次: {avg_frequency:.1f}次 ({frequency_compare}整体，整体 {overall_avg_frequency:.1f}次)")
+        characteristics.append(f"平均收入: ¥{avg_revenue:,.0f} ({revenue_compare}整体，整体 ¥{overall_avg_revenue:,.0f})")
+        characteristics.append(f"平均利润: ¥{avg_profit:,.0f} (整体 ¥{overall_avg_profit:,.0f})")
+        characteristics.append(f"RFM分项得分: R={avg_r:.1f}, F={avg_f:.1f}, M={avg_m:.1f}")
         
         if segment == 'high':
-            segment_name = '高价值用户 (前20%)'
-            characteristics.append("核心特征：头部用户，贡献主要收入和利润，需重点维护")
+            segment_name = '高价值用户'
+            characteristics.append("【定位】核心用户群体，贡献主要收入和利润")
+            characteristics.append("【策略】重点维护，提供VIP服务和专属优惠")
         elif segment == 'medium':
-            segment_name = '中价值用户 (中间30%)'
-            characteristics.append("核心特征：中间梯队，有提升潜力，可通过营销活动转化为高价值用户")
+            segment_name = '中价值用户'
+            characteristics.append("【定位】潜力用户群体，有提升空间")
+            characteristics.append("【策略】通过营销活动刺激消费，提升至高价值群体")
         else:
-            segment_name = '低价值用户 (后50%)'
-            characteristics.append("核心特征：尾部用户，贡献有限，可分析流失原因或进行唤醒营销")
+            segment_name = '低价值用户'
+            characteristics.append("【定位】休眠或流失风险用户群体")
+            characteristics.append("【策略】分析流失原因，进行唤醒营销或减少投入")
         
         profiles[segment] = {
             'segment_name': segment_name,
@@ -243,11 +585,10 @@ def generate_dynamic_profiles(user_metrics, segment_summary):
             'avg_purchase_frequency': round(avg_frequency, 1),
             'avg_total_revenue': round(avg_revenue, 2),
             'avg_profit': round(avg_profit, 2),
+            'avg_rfm_weighted_score': round(avg_weighted, 2),
             'avg_r_score': round(avg_r, 1),
             'avg_f_score': round(avg_f, 1),
             'avg_m_score': round(avg_m, 1),
-            'avg_rfm_weighted_score': round(segment_stats['avg_rfm_weighted_score'], 2),
-            'avg_rfm_total_score': round(segment_stats['avg_rfm_total_score'], 1),
             'characteristics': characteristics
         }
     
@@ -256,214 +597,17 @@ def generate_dynamic_profiles(user_metrics, segment_summary):
         'overall_avg_frequency': round(overall_avg_frequency, 1),
         'overall_avg_revenue': round(overall_avg_revenue, 2),
         'overall_avg_profit': round(overall_avg_profit, 2),
+        'overall_avg_weighted': round(overall_avg_weighted, 2),
         'overall_avg_r': round(overall_avg_r, 1),
         'overall_avg_f': round(overall_avg_f, 1),
         'overall_avg_m': round(overall_avg_m, 1)
     }
 
-def create_triple_bar_chart(segment_summary, output_path='segment_comparison_chart.png'):
-    chinese_font = find_chinese_font()
-    
-    if chinese_font:
-        plt.rcParams['font.family'] = chinese_font.get_name()
-        plt.rcParams['axes.unicode_minus'] = False
-        title_font = chinese_font
-        label_font = chinese_font
-        tick_font = chinese_font
-    else:
-        plt.rcParams['font.family'] = 'DejaVu Sans'
-        plt.rcParams['axes.unicode_minus'] = False
-        title_font = None
-        label_font = None
-        tick_font = None
-    
-    fig, ax = plt.subplots(figsize=(16, 10))
-    
-    segments = segment_summary['ltv_segment'].tolist()
-    x = np.arange(len(segments))
-    width = 0.25
-    
-    user_percentages = segment_summary['user_percentage'].tolist()
-    revenue_percentages = segment_summary['revenue_percentage'].tolist()
-    profit_percentages = segment_summary['profit_percentage'].tolist()
-    
-    bars1 = ax.bar(x - width, user_percentages, width, 
-                   label='人数占比 (%)', color='#3498db', alpha=0.85, edgecolor='white', linewidth=1.5)
-    bars2 = ax.bar(x, revenue_percentages, width, 
-                   label='收入贡献占比 (%)', color='#e74c3c', alpha=0.85, edgecolor='white', linewidth=1.5)
-    bars3 = ax.bar(x + width, profit_percentages, width, 
-                   label='利润贡献占比 (%)', color='#2ecc71', alpha=0.85, edgecolor='white', linewidth=1.5)
-    
-    if title_font:
-        ax.set_title('不同LTV用户群体的人数、收入、利润贡献对比', 
-                    fontproperties=title_font, fontsize=18, fontweight='bold', pad=25)
-        ax.set_xlabel('LTV 用户群体', fontproperties=label_font, fontsize=14)
-        ax.set_ylabel('占比 (%)', fontproperties=label_font, fontsize=14)
-    else:
-        ax.set_title('User Count, Revenue, Profit Contribution by LTV Segment', 
-                    fontsize=18, fontweight='bold', pad=25)
-        ax.set_xlabel('LTV User Segment', fontsize=14)
-        ax.set_ylabel('Percentage (%)', fontsize=14)
-    
-    xtick_labels = ['低价值 (后50%)', '中价值 (中间30%)', '高价值 (前20%)']
-    ax.set_xticks(x)
-    ax.set_xticklabels(xtick_labels, fontproperties=tick_font if tick_font else None, fontsize=12)
-    
-    ax.legend(prop=label_font if label_font else {'size': 12}, fontsize=12, loc='upper right')
-    ax.set_ylim(0, max(max(user_percentages), max(revenue_percentages), max(profit_percentages)) * 1.25)
-    ax.grid(axis='y', alpha=0.3, linestyle='--', linewidth=1)
-    ax.set_axisbelow(True)
-    ax.spines['top'].set_visible(False)
-    ax.spines['right'].set_visible(False)
-    
-    def add_labels(bars, offset=0):
-        for bar in bars:
-            height = bar.get_height()
-            ax.annotate(f'{height:.1f}%',
-                        xy=(bar.get_x() + bar.get_width() / 2, height),
-                        xytext=(offset, 5),
-                        textcoords="offset points",
-                        ha='center', va='bottom', 
-                        fontproperties=tick_font if tick_font else None,
-                        fontsize=11, fontweight='semibold', color=bar.get_facecolor())
-    
-    add_labels(bars1, offset=-5)
-    add_labels(bars2, offset=0)
-    add_labels(bars3, offset=5)
-    
-    highlight_text = f"前20%高价值用户贡献了 {revenue_percentages[2]:.1f}% 的收入和 {profit_percentages[2]:.1f}% 的利润！"
-    if title_font:
-        ax.text(0.5, -0.15, highlight_text, transform=ax.transAxes, 
-                ha='center', fontproperties=title_font, fontsize=13, 
-                color='#e74c3c', fontweight='bold',
-                bbox=dict(boxstyle='round', facecolor='#fdecea', alpha=0.8, edgecolor='none'))
-    else:
-        ax.text(0.5, -0.15, highlight_text, transform=ax.transAxes, 
-                ha='center', fontsize=13, 
-                color='#e74c3c', fontweight='bold',
-                bbox=dict(boxstyle='round', facecolor='#fdecea', alpha=0.8, edgecolor='none'))
-    
-    plt.tight_layout()
-    plt.savefig(output_path, dpi=300, bbox_inches='tight', 
-                facecolor='white', edgecolor='none')
-    plt.close()
-    
-    print(f"对比柱状图已保存到: {output_path}")
-    return output_path
-
-def create_pareto_chart(user_metrics, output_path='pareto_chart.png'):
-    chinese_font = find_chinese_font()
-    
-    if chinese_font:
-        plt.rcParams['font.family'] = chinese_font.get_name()
-        plt.rcParams['axes.unicode_minus'] = False
-        title_font = chinese_font
-        label_font = chinese_font
-        tick_font = chinese_font
-    else:
-        plt.rcParams['font.family'] = 'DejaVu Sans'
-        plt.rcParams['axes.unicode_minus'] = False
-        title_font = None
-        label_font = None
-        tick_font = None
-    
-    pareto_data = calculate_pareto_data(user_metrics)
-    
-    fig, ax1 = plt.subplots(figsize=(16, 10))
-    
-    user_percentages = pareto_data['cumulative_users_pct'].tolist()
-    revenue_percentages = pareto_data['cumulative_revenue_pct'].tolist()
-    profit_percentages = pareto_data['cumulative_profit_pct'].tolist()
-    
-    sample_step = max(1, len(user_percentages) // 100)
-    x = user_percentages[::sample_step]
-    y_revenue = revenue_percentages[::sample_step]
-    y_profit = profit_percentages[::sample_step]
-    
-    bars = ax1.bar(x, [1] * len(x), width=1.5, color='#3498db', alpha=0.15, label='用户占比')
-    
-    ax2 = ax1.twinx()
-    
-    line1, = ax2.plot(x, y_revenue, color='#e74c3c', linewidth=3, marker='o', markersize=4, markevery=10, label='累计收入占比')
-    line2, = ax2.plot(x, y_profit, color='#2ecc71', linewidth=3, marker='s', markersize=4, markevery=10, label='累计利润占比')
-    
-    ax2.axhline(y=80, color='#f39c12', linestyle='--', linewidth=2, alpha=0.8, label='80%线')
-    
-    ax2.axvline(x=20, color='#e74c3c', linestyle=':', linewidth=2, alpha=0.7)
-    ax2.axvline(x=50, color='#3498db', linestyle=':', linewidth=2, alpha=0.7)
-    
-    high_value_revenue = pareto_data[pareto_data['cumulative_users_pct'] <= 20]['cumulative_revenue_pct'].iloc[-1] if len(pareto_data[pareto_data['cumulative_users_pct'] <= 20]) > 0 else 0
-    high_value_profit = pareto_data[pareto_data['cumulative_users_pct'] <= 20]['cumulative_profit_pct'].iloc[-1] if len(pareto_data[pareto_data['cumulative_users_pct'] <= 20]) > 0 else 0
-    
-    if title_font:
-        ax1.set_title('用户价值帕累托分析图 (前20%用户贡献主要收入)', 
-                     fontproperties=title_font, fontsize=18, fontweight='bold', pad=25)
-        ax1.set_xlabel('累计用户占比 (%)', fontproperties=label_font, fontsize=14)
-        ax1.set_ylabel('用户分布', fontproperties=label_font, fontsize=14)
-        ax2.set_ylabel('累计收入/利润占比 (%)', fontproperties=label_font, fontsize=14)
-    else:
-        ax1.set_title('Pareto Analysis: Top 20% Users Contribute Most Revenue', 
-                     fontsize=18, fontweight='bold', pad=25)
-        ax1.set_xlabel('Cumulative Users (%)', fontsize=14)
-        ax1.set_ylabel('User Distribution', fontsize=14)
-        ax2.set_ylabel('Cumulative Revenue/Profit (%)', fontsize=14)
-    
-    ax1.set_ylim(0, 1.05)
-    ax2.set_ylim(0, 105)
-    ax1.set_xlim(0, 100)
-    
-    ax1.set_yticks([])
-    ax2.set_xticks(np.arange(0, 101, 10))
-    ax2.set_yticks(np.arange(0, 101, 10))
-    
-    ax2.grid(axis='y', alpha=0.3, linestyle='--', linewidth=1)
-    ax2.set_axisbelow(True)
-    
-    ax1.spines['top'].set_visible(False)
-    ax1.spines['right'].set_visible(False)
-    ax2.spines['top'].set_visible(False)
-    
-    lines = [line1, line2]
-    labels = [line1.get_label(), line2.get_label()]
-    
-    if title_font:
-        ax2.legend(lines, labels, prop=label_font if label_font else {'size': 12}, 
-                   loc='lower right', fontsize=12)
-    else:
-        ax2.legend(lines, labels, loc='lower right', fontsize=12)
-    
-    annotations = []
-    if title_font:
-        annotations.append(f"前20%用户贡献: 收入 {high_value_revenue:.1f}%, 利润 {high_value_profit:.1f}%")
-    else:
-        annotations.append(f"Top 20% users contribute: Revenue {high_value_revenue:.1f}%, Profit {high_value_profit:.1f}%")
-    
-    annotations.append("80/20法则 (帕累托效应)")
-    
-    for i, text in enumerate(annotations):
-        y_pos = 0.95 - i * 0.08
-        if title_font:
-            ax1.text(0.02, y_pos, text, transform=ax1.transAxes,
-                    fontproperties=title_font, fontsize=12,
-                    bbox=dict(boxstyle='round', facecolor='white', alpha=0.9, edgecolor='#ddd'))
-        else:
-            ax1.text(0.02, y_pos, text, transform=ax1.transAxes,
-                    fontsize=12,
-                    bbox=dict(boxstyle='round', facecolor='white', alpha=0.9, edgecolor='#ddd'))
-    
-    plt.tight_layout()
-    plt.savefig(output_path, dpi=300, bbox_inches='tight', 
-                facecolor='white', edgecolor='none')
-    plt.close()
-    
-    print(f"帕累托图已保存到: {output_path}")
-    return output_path, high_value_revenue, high_value_profit
-
 def print_results(user_metrics, segment_summary, profiles, overall_stats, 
-                  r_quantiles, f_quantiles, m_quantiles,
-                  high_value_revenue, high_value_profit):
+                  low_threshold, high_threshold, r_quantiles, f_quantiles, m_quantiles,
+                  revenue_at_20, profit_at_20):
     print("=" * 100)
-    print("RFM 用户价值分析报告 (修正版)")
+    print("RFM加权得分用户价值分析报告")
     print("=" * 100)
     
     print(f"\n【RFM权重配置】")
@@ -471,30 +615,30 @@ def print_results(user_metrics, segment_summary, profiles, overall_stats,
     print(f"  - 频次(F)权重: {F_WEIGHT}")
     print(f"  - 金额(M)权重: {M_WEIGHT}")
     
-    print(f"\n【分群规则（按收入贡献排序）】")
-    print(f"  - 高价值用户: 前 {HIGH_VALUE_PERCENT*100:.0f}% 用户（按消费金额降序）")
-    print(f"  - 中价值用户: 中间 {MEDIUM_VALUE_PERCENT*100:.0f}% 用户")
-    print(f"  - 低价值用户: 后 {LOW_VALUE_PERCENT*100:.0f}% 用户")
+    print(f"\n【分群阈值（基于RFM加权得分分位数）】")
+    print(f"  - 低价值用户: RFM加权得分 < {low_threshold:.2f}")
+    print(f"  - 中价值用户: {low_threshold:.2f} <= RFM加权得分 < {high_threshold:.2f}")
+    print(f"  - 高价值用户: RFM加权得分 >= {high_threshold:.2f}")
     
-    print(f"\n【帕累托分析关键发现】")
-    print(f"  - 前20%高价值用户贡献了 {high_value_revenue:.1f}% 的收入和 {high_value_profit:.1f}% 的利润！")
+    print(f"\n【帕累托关键发现】")
+    print(f"  - 前20%用户（按RFM加权得分排序）贡献了 {revenue_at_20:.0f}% 的收入和 {profit_at_20:.0f}% 的利润！")
     
     print(f"\n【RFM打分规则】")
-    print(f"  R (最近购买天数，越小越好) 分位数阈值:")
+    print(f"  R (最近购买天数，越小越好):")
     print(f"    5分: <= {r_quantiles[0.2]:.0f}天, 4分: <= {r_quantiles[0.4]:.0f}天, 3分: <= {r_quantiles[0.6]:.0f}天, 2分: <= {r_quantiles[0.8]:.0f}天, 1分: > {r_quantiles[0.8]:.0f}天")
-    print(f"  F (购买频次，越大越好) 分位数阈值:")
+    print(f"  F (购买频次，越大越好):")
     print(f"    5分: >= {f_quantiles[0.8]:.0f}次, 4分: >= {f_quantiles[0.6]:.0f}次, 3分: >= {f_quantiles[0.4]:.0f}次, 2分: >= {f_quantiles[0.2]:.0f}次, 1分: < {f_quantiles[0.2]:.0f}次")
-    print(f"  M (消费金额，越大越好) 分位数阈值:")
+    print(f"  M (消费金额，越大越好):")
     print(f"    5分: >= ¥{m_quantiles[0.8]:,.0f}, 4分: >= ¥{m_quantiles[0.6]:,.0f}, 3分: >= ¥{m_quantiles[0.4]:,.0f}, 2分: >= ¥{m_quantiles[0.2]:,.0f}, 1分: < ¥{m_quantiles[0.2]:,.0f}")
     
     print(f"\n【整体用户统计】")
     print(f"  - 总用户数: {len(user_metrics)} 人")
     print(f"  - 总收入: ¥{user_metrics['total_revenue'].sum():,.0f}")
     print(f"  - 总利润: ¥{user_metrics['profit'].sum():,.0f}")
+    print(f"  - 平均RFM加权得分: {overall_stats['overall_avg_weighted']:.2f}")
     print(f"  - 平均最近购买天数: {overall_stats['overall_avg_recency']} 天")
     print(f"  - 平均购买频次: {overall_stats['overall_avg_frequency']} 次")
     print(f"  - 平均消费金额: ¥{overall_stats['overall_avg_revenue']:,.0f}")
-    print(f"  - 平均利润: ¥{overall_stats['overall_avg_profit']:,.0f}")
     
     print(f"\n【各群体详细画像】")
     for segment in ['high', 'medium', 'low']:
@@ -507,15 +651,11 @@ def print_results(user_metrics, segment_summary, profiles, overall_stats,
         print(f"    - 收入贡献: {prof['revenue_percentage']}% (总收入: ¥{prof['total_revenue']:,.0f})")
         print(f"    - 利润贡献: {prof['profit_percentage']}% (总利润: ¥{prof['total_profit']:,.0f})")
         print(f"  核心指标:")
+        print(f"    - 平均RFM加权得分: {prof['avg_rfm_weighted_score']:.2f}")
         print(f"    - 平均最近购买天数: {prof['avg_recency_days']} 天")
         print(f"    - 平均购买频次: {prof['avg_purchase_frequency']} 次")
         print(f"    - 平均消费金额: ¥{prof['avg_total_revenue']:,.0f}")
         print(f"    - 平均利润: ¥{prof['avg_profit']:,.0f}")
-        print(f"  RFM得分:")
-        print(f"    - 加权综合得分: {prof['avg_rfm_weighted_score']:.2f}")
-        print(f"    - 最近度(R): {prof['avg_r_score']} 分")
-        print(f"    - 频次(F): {prof['avg_f_score']} 分")
-        print(f"    - 金额(M): {prof['avg_m_score']} 分")
         print(f"  特征描述:")
         for char in prof['characteristics']:
             print(f"    * {char}")
@@ -527,18 +667,24 @@ def print_results(user_metrics, segment_summary, profiles, overall_stats,
     segment_summary.to_csv('segment_summary.csv', index=False, encoding='utf-8')
     print("  - 群体统计摘要已保存到: segment_summary.csv")
     
-    pareto_data = calculate_pareto_data(user_metrics)
-    pareto_data.to_csv('pareto_analysis.csv', index=False, encoding='utf-8')
-    print("  - 帕累托分析数据已保存到: pareto_analysis.csv")
-    
     print(f"\n【生成的图表】")
-    print("  - segment_comparison_chart.png: 人数、收入、利润贡献对比柱状图")
-    print("  - pareto_chart.png: 帕累托分析图（累计收入/利润曲线）")
+    print("  - segment_analysis_chart.png: 分组柱状图（带误差棒）")
+    print("  - rfm_pareto_chart.png: RFM加权得分帕累托分析图")
 
 def main():
-    print("开始执行RFM用户价值分析（修正版）...")
-    print(f"配置: R权重={R_WEIGHT}, F权重={F_WEIGHT}, M权重={M_WEIGHT}")
-    print(f"分群: 前20%高价值, 中间30%中价值, 后50%低价值")
+    print("开始执行RFM加权得分用户价值分析...")
+    print("=" * 100)
+    
+    print(f"\n【配置】")
+    print(f"  RFM权重: R={R_WEIGHT}, F={F_WEIGHT}, M={M_WEIGHT}")
+    print(f"  分群分位数: {SEGMENT_LOW_THRESHOLD_QUANTILE*100:.0f}% / {SEGMENT_HIGH_THRESHOLD_QUANTILE*100:.0f}%")
+    print(f"  配色方案: Viridis风格 + 企业色")
+    
+    print(f"\n【清理旧图表】")
+    clean_old_charts()
+    
+    print(f"\n【字体配置】")
+    chinese_font, font_name = find_renderable_chinese_font()
     
     df = load_data()
     print(f"\n加载订单数据，共 {len(df)} 条记录，日期范围: {df['order_date'].min().strftime('%Y-%m-%d')} 至 {df['order_date'].max().strftime('%Y-%m-%d')}")
@@ -549,19 +695,24 @@ def main():
     user_metrics, r_quantiles, f_quantiles, m_quantiles = calculate_weighted_rfm_scores(user_metrics)
     print(f"完成加权RFM打分 (R={R_WEIGHT}, F={F_WEIGHT}, M={M_WEIGHT})")
     
-    user_metrics = segment_users_by_revenue_contribution(user_metrics)
-    print(f"完成用户分群（按收入贡献排序: 前20%/中间30%/后50%）")
+    user_metrics, low_threshold, high_threshold = segment_users_by_weighted_rfm(user_metrics)
+    print(f"完成用户分群（基于RFM加权得分分位数）")
     
     segment_summary = calculate_segment_summary(user_metrics)
     
-    chart1_path = create_triple_bar_chart(segment_summary)
-    chart2_path, high_value_revenue, high_value_profit = create_pareto_chart(user_metrics)
+    print(f"\n【生成图表】")
+    chart1_path = create_grouped_bar_chart_with_error_bars(segment_summary, chinese_font, font_name)
+    
+    pareto_data = calculate_pareto_data(user_metrics)
+    chart2_path, revenue_at_20, profit_at_20 = create_smoothed_pareto_chart(pareto_data, chinese_font, font_name)
+    
+    pareto_data.to_csv('pareto_analysis.csv', index=False, encoding='utf-8')
     
     profiles, overall_stats = generate_dynamic_profiles(user_metrics, segment_summary)
     
     print_results(user_metrics, segment_summary, profiles, overall_stats,
-                  r_quantiles, f_quantiles, m_quantiles,
-                  high_value_revenue, high_value_profit)
+                  low_threshold, high_threshold, r_quantiles, f_quantiles, m_quantiles,
+                  revenue_at_20, profit_at_20)
     
     print("\n" + "=" * 100)
     print("RFM分析完成！")
