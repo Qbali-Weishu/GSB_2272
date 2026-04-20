@@ -7,12 +7,12 @@ np.random.seed(42)
 n_users = 1000
 start_date = datetime(2023, 1, 1)
 end_date = datetime(2024, 4, 20)
+total_days = (end_date - start_date).days
 
 user_segments = np.random.choice(['high', 'medium', 'low'], 
                                    size=n_users, 
                                    p=[0.15, 0.35, 0.5])
 
-user_data = []
 order_data = []
 
 for user_id in range(1, n_users + 1):
@@ -37,13 +37,11 @@ for user_id in range(1, n_users + 1):
     last_purchase_date = end_date - timedelta(days=last_purchase_days)
     
     for order_num in range(n_orders):
-        days_ago = np.random.randint(0, (end_date - start_date).days)
-        order_date = end_date - timedelta(days=days_ago)
-        
-        if order_date > last_purchase_date:
-            order_date = last_purchase_date - timedelta(days=np.random.randint(0, 30))
-            if order_date < start_date:
-                order_date = start_date
+        if order_num == n_orders - 1:
+            order_date = last_purchase_date
+        else:
+            days_from_start = np.random.randint(0, (last_purchase_date - start_date).days + 1)
+            order_date = start_date + timedelta(days=days_from_start)
         
         order_amount = np.random.normal(avg_order_value, avg_order_value * 0.2)
         order_amount = max(50, order_amount)
@@ -62,11 +60,15 @@ orders_df['order_date'] = pd.to_datetime(orders_df['order_date'])
 
 orders_df = orders_df.sort_values(['user_id', 'order_date'])
 
+min_date = orders_df['order_date'].min()
+max_date = orders_df['order_date'].max()
+
 orders_df.to_csv('orders_data.csv', index=False, encoding='utf-8')
 
 print(f"成功生成订单数据！")
 print(f"用户数: {n_users}")
 print(f"订单数: {len(orders_df)}")
+print(f"日期范围: {min_date.strftime('%Y-%m-%d')} 至 {max_date.strftime('%Y-%m-%d')}")
 print(f"数据已保存到: orders_data.csv")
 print(f"\n数据预览:")
 print(orders_df.head())
